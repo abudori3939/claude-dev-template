@@ -19,7 +19,7 @@ Claude Code でプログラムを開発するためのテンプレート。設�
 |---|---|
 | `CLAUDE.md` | 開発サイクルと、止まる条件 |
 | `REVIEW.md` | レビューで報告する基準 |
-| `.claude/settings.json`・`.claude/hooks/` | `main` での編集・commit・push と、Claude によるマージを止める |
+| `.claude/settings.json`・`.claude/hooks/` | `main` での編集・commit・merge・push と、Claude によるマージを止める |
 | `.claude/skills/phase0/` | 設計フェーズの手順 |
 | `agent_docs/common/` | スタック共通の作法 |
 | `agent_docs/stacks/` | スタック別のビルド・テスト・規約 |

@@ -9,7 +9,7 @@ description: フェーズ0（ドメイン設計）を進め、plan.md / spec.md 
 
 ## 1. 要件を集める
 
-作業ブランチ（例: `phase0/requirements`）を切り、要件の出どころを確認する。
+リモートが無ければ、先に `agent_docs/common/remote_setup.md` で準備する。作業ブランチ（例: `phase0/requirements`）を切り、要件の出どころを確認する。
 
 - **上位リポジトリがある場合**: そこを読み、このリポジトリの担当範囲、目的、要件、他コンポーネントとの境界を拾う。書いてあることはユーザーに聞き直さない。
 - **無い場合**: ユーザーへの質問で引き出す。
@@ -33,14 +33,12 @@ description: フェーズ0（ドメイン設計）を進め、plan.md / spec.md 
 
 - `CLAUDE.md`「プロジェクト概要」: 実際に使うビルド・テスト・lint のコマンドまで書く。まだ動かないコマンドは、最初の実装 PR で確かめて直す
 - `agent_docs/project/plan.md`: 機能分割、順序、開発モード
-- `agent_docs/project/spec.md`: 入出力、モジュール間インターフェース、各機能の目的と完了の目安
+- `agent_docs/project/spec.md`: 入出力、モジュール間インターフェース、各機能の目的・外から見た振る舞い・完了の目安
 - `README.md`: テンプレートの説明を、このプロジェクトの説明（何をするか、入出力、構成、使い方）に置き換える
 - `agent_docs/project/progress.md`: 現在地を実装フェーズにし、最初の機能を次のタスクに書く
 
-リモートが無ければ `agent_docs/common/remote_setup.md` で準備する。
-
 ## 4. PR にする
 
-`<...>` が残っていないことを確認して PR を作り、`agent_docs/common/pr_review.md` に従ってレビューと修正を済ませ、報告して止まる。ユーザーは PR で設計を承認し、マージする。
+`plan.md` / `spec.md` / `progress.md` と、`CLAUDE.md` の「プロジェクト概要」に `<...>` が残っていないことを確認して PR を作り、`agent_docs/common/pr_review.md` に従ってレビューと修正を済ませ、報告して止まる。ユーザーは PR で設計を承認し、マージする。
 
 実装はマージ後に、新しいセッションで始める。
