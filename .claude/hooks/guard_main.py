@@ -7,7 +7,6 @@ exit 2 で操作を止め、stderr の内容を理由として Claude に返す�
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 
@@ -59,35 +58,63 @@ def check_edit(path, cwd):
 
 
 def split_commands(command):
-    """シェルのコマンド列を、単純コマンドごとの単語リストに分ける。"""
-    # heredoc の本文は実行されないので除く（PR 本文の中の git push などに反応しない）
+    """シェルのコマンド列を、単純コマンドごとの単語リストに分ける。
+
+    引用符を外し、コメント・リダイレクト・heredoc の本文は除く。
+    """
+    # heredoc の本文は実行されない（PR 本文の中の git push などに反応しないため）
     command = re.sub(
         r"(?<!<)<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(?:.*?\n)??[ \t]*\2(?=\W|$)",
         r"\3", command, flags=re.S,
     )
-    command = command.replace("\\\n", " ")
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=SEPARATORS)
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    try:
-        # コメントは改行まで読み捨てられるので、先に行末の改行を残す形で処理する
-        lexer.commenters = ""
-        tokens = list(lexer)
-    except ValueError:  # 引用符が閉じていないなど
-        tokens = re.findall(r"[;&|()\n]+|[^\s;&|()]+", command)
-    words, comment = [], False
-    for token in tokens:
-        if token and set(token) <= set(SEPARATORS):
-            if comment and "\n" not in token:
-                continue
-            comment = False
-            yield words
+    commands, words = [], []
+    word, quote, is_target = None, None, False  # word=None は単語の外、is_target はリダイレクト先
+
+    def end_word():
+        nonlocal word, is_target
+        if word is not None:
+            if not is_target:
+                words.append(word)
+            word, is_target = None, False
+
+    i = 0
+    while i < len(command):
+        c = command[i]
+        if quote:
+            if c == quote:
+                quote = None
+            elif c == "\\" and quote == '"' and i + 1 < len(command):
+                i += 1
+                word += command[i]
+            else:
+                word += c
+        elif c in "'\"":
+            quote, word = c, word or ""
+        elif c == "\\" and i + 1 < len(command):
+            i += 1
+            if command[i] != "\n":
+                word = (word or "") + command[i]
+        elif c in " \t\r":
+            end_word()
+        elif c == "#" and word is None:
+            while i + 1 < len(command) and command[i + 1] != "\n":
+                i += 1
+        elif c in "<>" or command[i:i + 2] == "&>":
+            if word is not None and word.isdigit():
+                word = None  # 2> の 2
+            end_word()
+            i += re.match(r"&?[<>]+[&|]?", command[i:]).end() - 1
+            is_target = command[i + 1:i + 2] != "("
+        elif c in SEPARATORS:
+            end_word()
+            is_target = False
+            commands.append(words)
             words = []
-        elif comment or token.startswith("#"):
-            comment = True
         else:
-            words.append(token)
-    yield words
+            word = (word or "") + c
+        i += 1
+    end_word()
+    return commands + [words]
 
 
 def strip_prefix(words):
@@ -120,6 +147,10 @@ def pushes_to_protected(args, branch):
     return False
 
 
+def resolve(cwd, path):
+    return os.path.join(cwd, os.path.expanduser(os.path.expandvars(path)))
+
+
 def check_bash(command, cwd):
     project = common_dir(os.environ.get("CLAUDE_PROJECT_DIR", cwd))
     switched = {}  # このコマンド内で切り替えたブランチ（checkout の場所 → ブランチ名）
@@ -129,17 +160,20 @@ def check_bash(command, cwd):
             continue
         name, args = words[0], words[1:]
         if name == "cd" and args:
-            target = os.path.join(cwd, os.path.expanduser(os.path.expandvars(args[-1])))
-            cwd = target if os.path.isdir(target) else cwd
+            # 行き先がまだ無い場合（同じコマンドで作る worktree など）も、そのパスのまま進めて対象外にする
+            cwd = resolve(cwd, args[-1])
         elif name == "gh":
-            text = " ".join(args)
-            if re.search(r"\bpr merge\b", text) or (args[:1] == ["api"] and re.search(r"pulls/\d+/merge\b", text)):
+            while args and args[0].startswith("-"):
+                args = args[2:] if args[0] in ("-R", "--repo") else args[1:]
+            if args[:2] == ["pr", "merge"] or (
+                args[:1] == ["api"] and any(re.fullmatch(r"\S*pulls/\d+/merge", a) for a in args)
+            ):
                 block("PR のマージは人間が行います。完了報告をして止まってください。")
         elif name == "git":
             where = cwd
             while args and args[0].startswith("-"):
                 if args[0] == "-C" and len(args) > 1:
-                    where = os.path.join(where, os.path.expanduser(os.path.expandvars(args[1])))
+                    where = resolve(where, args[1])
                 args = args[2:] if args[0] in GIT_OPTS_WITH_VALUE else args[1:]
             if not args or not os.path.isdir(where) or common_dir(where) != project or project is None:
                 continue  # 別リポジトリは対象外
@@ -151,6 +185,7 @@ def check_git(sub, args, where, switched):
     branch = switched[top] if top in switched else current_branch(where)
     if sub in ("switch", "checkout"):
         new = [args[i + 1] for i, a in enumerate(args[:-1]) if a in NEW_BRANCH]
+        new += [m[1] for a in args if (m := re.fullmatch(r"(?:--(?:force-)?create=|-[cCbB])(.+)", a))]
         names = [a for a in args if not a.startswith("-") or a == "-"]
         if new:
             switched[top] = new[0]
