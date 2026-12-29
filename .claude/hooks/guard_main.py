@@ -148,11 +148,16 @@ def pushes_to_protected(args, branch):
 
 
 def resolve(cwd, path):
-    return os.path.join(cwd, os.path.expanduser(os.path.expandvars(path)))
+    """cd や git -C の行き先。変数やコマンド置換で分からなければ、元の場所のままとみなす。"""
+    path = os.path.expanduser(os.path.expandvars(path))
+    if "$" in path or "`" in path:
+        return cwd
+    return os.path.normpath(os.path.join(cwd, path))
 
 
 def check_bash(command, cwd):
     project = common_dir(os.environ.get("CLAUDE_PROJECT_DIR", cwd))
+    previous = cwd  # cd - の戻り先
     switched = {}  # このコマンド内で切り替えたブランチ（checkout の場所 → ブランチ名）
     for words in split_commands(command):
         words = strip_prefix(words)
@@ -161,7 +166,7 @@ def check_bash(command, cwd):
         name, args = words[0], words[1:]
         if name == "cd" and args:
             # 行き先がまだ無い場合（同じコマンドで作る worktree など）も、そのパスのまま進めて対象外にする
-            cwd = resolve(cwd, args[-1])
+            cwd, previous = (previous if args[-1] == "-" else resolve(cwd, args[-1])), cwd
         elif name == "gh":
             while args and args[0].startswith("-"):
                 args = args[2:] if args[0] in ("-R", "--repo") else args[1:]
