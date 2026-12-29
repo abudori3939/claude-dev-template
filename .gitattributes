@@ -2,12 +2,6 @@
 # テキストファイルは全 OS で LF に統一してコミット・チェックアウトする
 * text=auto eol=lf
 
-# KiCad ファイルはテキスト（S式 / JSON）。LF に固定する
-*.kicad_*     text eol=lf
-sym-lib-table text eol=lf
-fp-lib-table  text eol=lf
-*.net         text eol=lf
-
 # 改行コードが意味を持つ例外
 # Windows バッチはインタプリタが CRLF 前提のため CRLF を強制する
 *.bat text eol=crlf

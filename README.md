@@ -1,38 +1,37 @@
 # claude-dev-template
 
-Claude Code で **ドキュメント駆動 × TDD × PR レビュー**の小さなフローを安定して回すための、汎用開発ルールテンプレート。エージェントが入れ替わっても品質が揃い、人間の監視コストが低く保たれることを狙う。フロー・品質ルールは**スタック非依存**で、言語／フレームワーク固有の作法は `agent_docs/stacks/` で具体化する（同梱: ROS 2 / C++、ROS 2 / Python、RP2040・RP2350 ファームウェア、KiCad 基板設計、PPTX 資料）。
+Claude Code でプログラムを開発するためのテンプレート。設計で境界を固め、着手を承認したら、テスト・実装・PR・レビューまで Claude が止まらずに進める。人間は**着手承認**と**マージ**を担当する。
 
-## ディレクトリ構成
+対応スタック: ROS 2 / C++、ROS 2 / Python、RP2040・RP2350 ファームウェア。KiCad と PPTX は別テンプレートで扱う。
 
-- `CLAUDE.md` — ルール本体（セッション開始時の判定・開発フロー・品質ルール）。エージェントが最初に読む。
-- `agent_docs/` — **開発エージェント向け**の文書。
-  - `common/` — スタック非依存の作法（再利用・基本いじらない）: `coding_standards.md` / `test_policy.md` / `remote_setup.md` / `spec_format.md` / `adr_guide.md` / `pr_review.md` / `agent_delegation.md` / `human_verification.md`
-  - `stacks/` — スタック固有の作法（ビルド・テスト・lint・命名）。`ros2_cpp.md` / `ros2_python.md` / `rp2xxx_platformio.md`（RP2040・RP2350 ファームウェア）/ `kicad.md`（基板設計）/ `pptx_deliverable.md`（資料）を同梱。他スタックは追加する。
-  - `project/` — **このプロジェクト固有**のドメイン設計（クローン後に育てる）: `plan.md` / `spec.md` / `progress.md` / `adr/` / `verification/`（任意）
-  - `getting_started.md` — クローン後にまず読む手順書（フェーズ0）
-- `docs/` — （任意）**エンドユーザー向け**のプロジェクト説明。配布時に作成する。agent_docs とは別物。
+## 流れ
 
-## 使い方
+1. GitHub の「Use this template」か `gh repo create <name> --template abudori3939/claude-dev-template --private` でリポジトリを作り、Claude Code で開いてフォルダを信頼する（hook が有効になる）。
+2. `/phase0` で設計を固め、できた PR をマージする。上位のプロジェクト管理リポジトリがあれば、その場所を伝えると要件をそこから読む。無くても進められる。
+3. 新しいセッションで「次の機能を進めて」と頼む。計画とテストケースの一覧を確認して承認する。
+4. PR の完了報告を確認してマージする。終わったら `/clear` して次へ進む。
 
-1. このテンプレートから新規リポジトリを作成
-   （GitHub の「Use this template」または `gh repo create <name> --template <owner>/claude-dev-template --private`）。
-2. `agent_docs/getting_started.md` を開き、**フェーズ0（ドメイン設計）**から始める。
-   エージェントはセッション開始時にフェーズ0を検知し、要件定義を主導する。
-3. 使用スタックの `agent_docs/stacks/<stack>.md` を確認（無ければ作成）。
-4. `plan.md` / `spec.md` が固まったら、`agent_docs/common/remote_setup.md` でリモート（GitHub）を準備。
-   **ブランチ保護は前提としない**（無料プランで使えない場合があるため）。`main` 直編集の禁止は運用ルールで守る。
-5. 以後は `CLAUDE.md` の**着手ゲート**から TDD サイクルを回す。
+承認後は途中で止まらないので、着手時の**テストケース一覧と前提**をよく見る。
 
-## 設計思想（最小・シンプル）
+## 構成
 
-- 仕様書は「入力・出力が明確であれば十分」。制約や確認項目を増やしすぎず、**人間の監視コストを最優先で下げる**。
-- **厳しさは「テストの量」ではなく「境界の合意の質」に置く。** フェーズ0の *grilling ラウンド* で `spec.md` の層1（システム全体 I/O・モジュール間インターフェース）を詰め、テストはその境界にだけ置く。境界が甘いと、その不安を内部テストの量で埋めることになり、CI が重くなって PoC が終わらない。
-- **開発モード（PoC / 製品）で品質ゲートの厳しさを切り替える。** PoC ではカバレッジと warning を門にせず、CI を数分に保つ（`agent_docs/project/plan.md`「開発モード」）。
-- フォーマットを固定して品質を安定させつつ、量は最小に保つ。厳密化（EARS・ID 体系など）は必要な機能にだけ段階導入する。
+| 場所 | 内容 |
+|---|---|
+| `CLAUDE.md` | 開発サイクルと、止まる条件 |
+| `REVIEW.md` | レビューで報告する基準 |
+| `.claude/settings.json`・`.claude/hooks/` | `main` での編集・commit・merge・push と、Claude によるマージを止める |
+| `.claude/skills/phase0/` | 設計フェーズの手順 |
+| `agent_docs/common/` | スタック共通の作法 |
+| `agent_docs/stacks/` | スタック別のビルド・テスト・規約 |
+| `agent_docs/project/` | プロジェクト固有の計画・仕様・進捗・ADR |
+
+## 使い方のコツ
+
+- 普段は Opus の `medium` で十分。既存バグの修正や、見落としやすい変更では `/effort high` にする。
+- 長い作業を任せるときは、`/goal` で完了条件を渡す。
+- 同じ訂正を2回したら、`CLAUDE.md` に1行足すか、例外のない規則なら hook にする。
+- テンプレートへの不満は `agent_docs/common/upstream_feedback.md` に沿って戻す。
 
 ## ライセンス
 
-MIT License（[`LICENSE`](./LICENSE)）。自由に複製・改変・再配布できます。
-このリポジトリは GitHub の **テンプレートリポジトリ**です。「Use this template」または
-`gh repo create <name> --template abudori3939/claude-dev-template` で新規プロジェクトを作成してください
-（フォークではなく、独立した新規リポジトリが作られます）。
+[MIT](LICENSE)

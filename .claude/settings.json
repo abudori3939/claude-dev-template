@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": ["Bash(gh pr merge *)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_main.py"]
+          }
+        ]
+      }
+    ]
+  }
+}
